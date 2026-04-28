@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AVL 树 动态可视化</title>
+<style>
+:root {
+    --bg: #f0f2f5;
+    --panel-bg: #1e293b;
+    --panel-text: #e2e8f0;
+    --accent: #38bdf8;
+    --danger: #ef4444;
+    --success: #22c55e;
+    --warn: #f59e0b;
+    --card-bg: #ffffff;
+    --border: #e2e8f0;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+    font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+}
+
+/* 左侧面板 */
+#panel {
+    width: 300px;
+    min-width: 300px;
+    background: var(--panel-bg);
+    color: var(--panel-text);
+    display: flex;
+    flex-direction: column;
+    padding: 20px;
+    gap: 12px;
+    overflow-y: auto;
+    z-index: 10;
+}
+#panel h2 {
+    font-size: 1.3em;
+    text-align: center;
+    color: var(--accent);
+    margin-bottom: 4px;
+    letter-spacing: 2px;
+}
+#panel h2 span { font-size: 0.6em; color: #94a3b8; display:block; letter-spacing:0; }
+.section {
+    background: rgba(255,255,255,0.06);
+    border-radius: 8px;
+    padding: 12px;
+}
+.section h3 {
+    font-size: 0.8em;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+}
+.input-row {
+    display: flex;
+    gap: 6px;
+}
+.input-row input {
+    flex: 1;
+    padding: 8px 10px;
+    border: 1px solid #475569;
+    border-radius: 6px;
+    background: #334155;
+    color: #e2e8f0;
+    font-size: 0.9em;
+    outline: none;
+    transition: border-color 0.2s;
+}
+.input-row input:focus { border-color: var(--accent); }
+.input-row button {
+    padding: 8px 14px;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.85em;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+}
+.btn-insert { background: var(--success); color: #fff; }
+.btn-delete { background: var(--danger); color: #fff; }
+.btn-search { background: var(--warn); color: #000; }
+.btn-action { background: var(--accent); color: #000; }
+.btn-secondary { background: #475569; color: #e2e8f0; }
+.input-row button:hover { filter: brightness(1.15); transform: translateY(-1px); }
+
+.full-btn {
+    width: 100%;
+    padding: 10px;
+    border: none;
+    border-radius: 8px;
+    font-size: 0.9em;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.full-btn:hover { filter: brightness(1.15); transform: translateY(-1px); }
+
+#stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+.stat-card {
+    background: rgba(255,255,255,0.08);
+    border-radius: 8px;
+    padding: 10px;
+    text-align: center;
+}
+.stat-card .val { font-size: 1.4em; font-weight: 700; color: var(--accent); }
+.stat-card .lbl { font-size: 0.7em; color: #94a3b8; margin-top: 2px; }
+
+#msg {
+    font-size: 0.8em;
+    text-align: center;
+    min-height: 20px;
+    color: #94a3b8;
+    transition: color 0.3s;
+}
+#msg.ok { color: var(--success); }
+#msg.err { color: var(--danger); }
+#msg.info { color: var(--accent); }
+
+/* 右侧画布 */
+#canvas-wrap {
+    flex: 1;
+    overflow: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:
+        linear-gradient(90deg, rgba(0,0,0,0.02) 1px, transparent 1px),
+        linear-gradient(0deg, rgba(0,0,0,0.02) 1px, transparent 1px);
+    background-size: 30px 30px;
+    padding: 30px;
+    position: relative;
+}
+svg { display: block; }
+#svg-zoom-container { will-change: transform; }
+
+/* 节点样式 */
+.node-circle {
+    fill: #fff;
+    stroke-width: 2.5;
+    transition: all 0.3s;
+}
+.node-circle.balanced { stroke: var(--success); }
+.node-circle.unbalanced { stroke: var(--danger); }
+.node-circle.highlight { stroke: var(--warn); stroke-width: 4; filter: drop-shadow(0 0 8px rgba(245,158,11,0.5)); }
+.node-key { font-size: 14px; font-weight: 700; fill: #1e293b; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.node-bf { font-size: 10px; fill: #64748b; text-anchor: middle; pointer-events: none; }
+.edge-line { stroke: #94a3b8; stroke-width: 2; fill: none; }
+.edge-line.highlight { stroke: var(--warn); stroke-width: 3; }
+.ghost-node { opacity: 0.35; }
+
+/* 图例 */
+.legend {
+    position: absolute;
+    bottom: 16px;
+    right: 16px;
+    display: flex;
+    gap: 16px;
+    font-size: 0.75em;
+    color: #64748b;
+    background: rgba(255,255,255,0.9);
+    padding: 8px 14px;
+    border-radius: 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+.legend span { display: flex; align-items: center; gap: 5px; }
+.legend .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.legend .dot.g { background: var(--success); }
+.legend .dot.r { background: var(--danger); }
+
+/* 缩放控件 */
+.zoom-controls {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    display: flex;
+    gap: 4px;
+    background: rgba(255,255,255,0.9);
+    padding: 4px;
+    border-radius: 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+.zoom-controls button {
+    width: 32px; height: 32px;
+    border: none; border-radius: 50%;
+    font-size: 1.2em; font-weight: 700;
+    cursor: pointer; background: #e2e8f0; color: #475569;
+    transition: all 0.15s;
+    display: flex; align-items: center; justify-content: center;
+}
+.zoom-controls button:hover { background: var(--accent); color: #000; }
+.zoom-controls .zoom-label {
+    font-size: 0.75em; color: #64748b;
+    display: flex; align-items: center; padding: 0 8px;
+    min-width: 42px; justify-content: center;
+}
+
+/* 响应式 */
+@media (max-width: 768px) {
+    body { flex-direction: column; }
+    #panel { width: 100%; min-width: auto; max-height: 40vh; }
+}
+</style>
+</head>
+<body>
+
+<div id="panel">
+    <h2>🌲 AVL 动态查找表 <span>Balanced Binary Search Tree</span></h2>
+
+    <div class="section">
+        <h3>🔍 查找关键字</h3>
+        <div class="input-row">
+            <input id="searchInput" type="text" placeholder="输入关键字...">
+            <button class="btn-search" onclick="doSearch()">查找</button>
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>➕ 插入 / ➖ 删除</h3>
+        <div class="input-row">
+            <input id="insertInput" type="text" placeholder="关键字...">
+            <button class="btn-insert" onclick="doInsert()">插入</button>
+        </div>
+        <div class="input-row" style="margin-top:6px">
+            <input id="deleteInput" type="text" placeholder="关键字...">
+            <button class="btn-delete" onclick="doDelete()">删除</button>
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>🎲 随机生成</h3>
+        <div class="input-row">
+            <input id="heightInput" type="text" placeholder="期望高度 h (≥1)...">
+            <button class="btn-action" onclick="doRandom()">生成</button>
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>🔗 合并 / ✂️ 分裂</h3>
+        <div class="input-row">
+            <input id="mergeInput" type="text" placeholder="第二棵树关键字...">
+            <button class="btn-action" onclick="doMerge()">合并</button>
+        </div>
+        <div class="input-row" style="margin-top:6px">
+            <input id="splitInput" type="text" placeholder="分裂值 x...">
+            <button class="btn-action" onclick="doSplit()">分裂</button>
+        </div>
+        <div style="margin-top:6px; display:flex; gap:6px;">
+            <button class="full-btn btn-secondary" style="flex:1" id="btnViewL" onclick="viewSplit('L')" disabled>查看 L (≤x)</button>
+            <button class="full-btn btn-secondary" style="flex:1" id="btnViewR" onclick="viewSplit('R')" disabled>查看 R (>x)</button>
+        </div>
+        <button class="full-btn btn-secondary" style="margin-top:4px; font-size:0.8em" id="btnRestore" onclick="restoreMain()" disabled>↩ 恢复主树</button>
+    </div>
+
+    <div id="stats">
+        <div class="stat-card"><div class="val" id="nodeCount">0</div><div class="lbl">结点数</div></div>
+        <div class="stat-card"><div class="val" id="treeHeight">0</div><div class="lbl">高度</div></div>
+    </div>
+
+    <div id="msg"></div>
+
+    <button class="full-btn btn-secondary" onclick="doClear()" style="margin-top:auto">🗑️ 清空树</button>
+</div>
+
+<div id="canvas-wrap">
+    <div id="svg-zoom-container" style="transform-origin: 0 0;">
+        <svg id="svg"></svg>
+    </div>
+    <div class="zoom-controls">
+        <button onclick="zoomOut()" title="缩小">−</button>
+        <span class="zoom-label" id="zoomLabel">100%</span>
+        <button onclick="zoomIn()" title="放大">+</button>
+        <button onclick="zoomReset()" title="重置" style="font-size:0.8em">⟲</button>
+    </div>
+    <div class="legend">
+        <span><span class="dot g"></span> 平衡 |BF|≤1</span>
+        <span><span class="dot r"></span> 失衡 |BF|>1</span>
+    </div>
+</div>
+
+<script>
+// ==================== AVL 树数据结构 ====================
+class AVLNode {
+    constructor(key) {
+        this.key = key;
+        this.height = 1;
+        this.left = null;
+        this.right = null;
+    }
+}
+
+// ==================== AVL 树操作 ====================
+const AVL = {
+    height(n) { return n ? n.height : 0; },
+
+    balanceFactor(n) {
+        return n ? this.height(n.left) - this.height(n.right) : 0;
+    },
+
+    updateHeight(n) {
+        n.height = 1 + Math.max(this.height(n.left), this.height(n.right));
+    },
+
+    rotateRight(y) {
+        const x = y.left;
+        const t2 = x.right;
+        x.right = y;
+        y.left = t2;
+        this.updateHeight(y);
+        this.updateHeight(x);
+        return x;
+    },
+
+    rotateLeft(x) {
+        const y = x.right;
+        const t2 = y.left;
+        y.left = x;
+        x.right = t2;
+        this.updateHeight(x);
+        this.updateHeight(y);
+        return y;
+    },
+
+    rebalance(node) {
+        if (!node) return null;
+        this.updateHeight(node);
+        const bf = this.balanceFactor(node);
+
+        if (bf > 1 && this.balanceFactor(node.left) >= 0) {
+            return this.rotateRight(node);
+        }
+        if (bf > 1 && this.balanceFactor(node.left) < 0) {
+            node.left = this.rotateLeft(node.left);
+            return this.rotateRight(node);
+        }
+        if (bf < -1 && this.balanceFactor(node.right) <= 0) {
+            return this.rotateLeft(node);
+        }
+        if (bf < -1 && this.balanceFactor(node.right) > 0) {
+            node.right = this.rotateRight(node.right);
+            return this.rotateLeft(node);
+        }
+        return node;
+    },
+
+    insert(root, key) {
+        if (!root) return new AVLNode(key);
+        if (key < root.key)
+            root.left = this.insert(root.left, key);
+        else if (key > root.key)
+            root.right = this.insert(root.right, key);
+        else
+            return root; // 重复，忽略
+        return this.rebalance(root);
+    },
+
+    findMin(node) {
+        while (node.left) node = node.left;
+        return node;
+    },
+
+    delete(root, key) {
+        if (!root) return null;
+        if (key < root.key) {
+            root.left = this.delete(root.left, key);
+        } else if (key > root.key) {
+            root.right = this.delete(root.right, key);
+        } else {
+            if (!root.left || !root.right) {
+                return root.left ? root.left : root.right;
+            } else {
+                const minNode = this.findMin(root.right);
+                root.key = minNode.key;
+                root.right = this.delete(root.right, minNode.key);
+            }
+        }
+        return this.rebalance(root);
+    },
+
+    search(root, key) {
+        const path = [];
+        let p = root;
+        while (p) {
+            path.push(p.key);
+            if (key === p.key) return { found: true, path };
+            p = key < p.key ? p.left : p.right;
+        }
+        return { found: false, path };
+    },
+
+    countNodes(node) {
+        if (!node) return 0;
+        return 1 + this.countNodes(node.left) + this.countNodes(node.right);
+    },
+
+    // 中序遍历收集全部 key
+    inorderKeys(node, arr) {
+        if (!node) return;
+        this.inorderKeys(node.left, arr);
+        arr.push(node.key);
+        this.inorderKeys(node.right, arr);
+    },
+
+    // 合并：将 B 中所有结点插入到 A
+    merge(A, B) {
+        const keys = [];
+        this.inorderKeys(B, keys);
+        for (const k of keys) A = this.insert(A, k);
+        return A;
+    },
+
+    // 分裂：根据 x 拆成 L (≤x) 和 R (>x)
+    split(root, x) {
+        let L = null, R = null;
+        const keys = [];
+        this.inorderKeys(root, keys);
+        for (const k of keys) {
+            if (k <= x) L = this.insert(L, k);
+            else R = this.insert(R, k);
+        }
+        return { L, R };
+    },
+
+    // 随机生成高度为 h 的 AVL 树
+    buildShape(h) {
+        if (h <= 0) return null;
+        const node = new AVLNode(0);
+        if (h === 1) {
+            this.updateHeight(node);
+            return node;
+        }
+        const choice = Math.floor(Math.random() * 3);
+        let hl, hr;
+        if (choice === 0) { hl = hr = h - 1; }
+        else if (choice === 1) { hl = h - 1; hr = h - 2; }
+        else { hl = h - 2; hr = h - 1; }
+        if (hl < 0) hl = 0;
+        if (hr < 0) hr = 0;
+        node.left = this.buildShape(hl);
+        node.right = this.buildShape(hr);
+        this.updateHeight(node);
+        return node;
+    },
+
+    generateRandom(h) {
+        const root = this.buildShape(h);
+        const n = this.countNodes(root);
+        if (n <= 0) return root;
+        const vals = new Set();
+        while (vals.size < n) {
+            vals.add(Math.floor(Math.random() * 9999) + 1);
+        }
+        const sorted = [...vals].sort((a, b) => a - b);
+        let idx = 0;
+        const assign = (node) => {
+            if (!node) return;
+            assign(node.left);
+            node.key = sorted[idx++];
+            assign(node.right);
+        };
+        assign(root);
+        return root;
+    }
+};
+
+// ==================== 全局状态 ====================
+let mainTree = null;
+let splitL = null, splitR = null;
+let treeBackup = null;  // 分裂查看前备份主树
+let highlightNodes = new Set();
+let highlightEdges = new Set();
+
+// ==================== SVG 渲染 ====================
+const NS = 'http://www.w3.org/2000/svg';
+const NODE_R = 24;
+const H_GAP = 64;   // 相邻中序列号之间的水平间距
+const V_GAP = 80;   // 层间垂直间距
+const MARGIN = 50;
+
+function render() {
+    const svg = document.getElementById('svg');
+    svg.innerHTML = '';
+
+    if (!mainTree) {
+        svg.setAttribute('width', '0');
+        svg.setAttribute('height', '0');
+        updateStats();
+        return;
+    }
+
+    const n = AVL.countNodes(mainTree);
+    const h = AVL.height(mainTree);
+    const svgW = MARGIN * 2 + n * H_GAP;
+    const svgH = MARGIN * 2 + h * V_GAP;
+
+    svg.setAttribute('width', svgW);
+    svg.setAttribute('height', svgH);
+    svg.setAttribute('viewBox', `0 0 ${svgW} ${svgH}`);
+
+    // 构建 defs（箭头、阴影等）
+    const defs = document.createElementNS(NS, 'defs');
+    const filter = document.createElementNS(NS, 'filter');
+    filter.setAttribute('id', 'shadow');
+    filter.innerHTML = '<feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#00000022"/>';
+    defs.appendChild(filter);
+
+    // 箭头标记
+    const marker = document.createElementNS(NS, 'marker');
+    marker.setAttribute('id', 'arrow');
+    marker.setAttribute('viewBox', '0 0 10 10');
+    marker.setAttribute('refX', '10');
+    marker.setAttribute('refY', '5');
+    marker.setAttribute('markerWidth', '6');
+    marker.setAttribute('markerHeight', '6');
+    marker.setAttribute('orient', 'auto');
+    const arrowPath = document.createElementNS(NS, 'path');
+    arrowPath.setAttribute('d', 'M0,0 L10,5 L0,10 Z');
+    arrowPath.setAttribute('fill', '#f59e0b');
+    marker.appendChild(arrowPath);
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+
+    // 主渲染组
+    const g = document.createElementNS(NS, 'g');
+    svg.appendChild(g);
+
+    let nextCol = 0;
+    drawTree(g, mainTree, 0);
+
+    function drawTree(parentG, node, depth) {
+        if (!node) return -1;
+
+        const leftCol = drawTree(parentG, node.left, depth + 1);
+
+        const myCol = nextCol++;
+        const x = MARGIN + myCol * H_GAP;
+        const y = MARGIN + depth * V_GAP;
+
+        // 画结点
+        const ng = document.createElementNS(NS, 'g');
+        ng.setAttribute('transform', `translate(${x}, ${y})`);
+        ng.setAttribute('filter', 'url(#shadow)');
+
+        const circle = document.createElementNS(NS, 'circle');
+        circle.setAttribute('r', NODE_R);
+        circle.classList.add('node-circle');
+        const bf = AVL.balanceFactor(node);
+        circle.classList.add(Math.abs(bf) <= 1 ? 'balanced' : 'unbalanced');
+        if (highlightNodes.has(node.key)) circle.classList.add('highlight');
+
+        const keyText = document.createElementNS(NS, 'text');
+        keyText.classList.add('node-key');
+        keyText.textContent = node.key;
+
+        const bfText = document.createElementNS(NS, 'text');
+        bfText.classList.add('node-bf');
+        bfText.setAttribute('y', NODE_R + 16);
+        bfText.textContent = `BF:${bf >= 0 ? '+' + bf : bf}`;
+
+        ng.appendChild(circle);
+        ng.appendChild(keyText);
+        ng.appendChild(bfText);
+        parentG.appendChild(ng);
+
+        const rightCol = drawTree(parentG, node.right, depth + 1);
+
+        // 画连接线（在左右子树都渲染完之后）
+        const childY = MARGIN + (depth + 1) * V_GAP;
+        if (node.left) {
+            const cx = MARGIN + leftCol * H_GAP;
+            const line = document.createElementNS(NS, 'line');
+            line.setAttribute('x1', x); line.setAttribute('y1', y + NODE_R);
+            line.setAttribute('x2', cx); line.setAttribute('y2', childY - NODE_R);
+            line.classList.add('edge-line');
+            if (highlightEdges.has(`${node.key}->${node.left.key}`))
+                line.classList.add('highlight');
+            parentG.insertBefore(line, parentG.firstChild);
+        }
+        if (node.right) {
+            const cx = MARGIN + rightCol * H_GAP;
+            const line = document.createElementNS(NS, 'line');
+            line.setAttribute('x1', x); line.setAttribute('y1', y + NODE_R);
+            line.setAttribute('x2', cx); line.setAttribute('y2', childY - NODE_R);
+            line.classList.add('edge-line');
+            if (highlightEdges.has(`${node.key}->${node.right.key}`))
+                line.classList.add('highlight');
+            parentG.insertBefore(line, parentG.firstChild);
+        }
+
+        return myCol;
+    }
+
+    updateStats();
+}
+
+function updateStats() {
+    document.getElementById('nodeCount').textContent = mainTree ? AVL.countNodes(mainTree) : 0;
+    document.getElementById('treeHeight').textContent = mainTree ? AVL.height(mainTree) : 0;
+}
+
+function showMsg(text, cls) {
+    const m = document.getElementById('msg');
+    m.textContent = text;
+    m.className = cls || '';
+    setTimeout(() => { m.textContent = ''; m.className = ''; }, 2500);
+}
+
+// ==================== 操作函数 ====================
+function getInput(id) {
+    const v = document.getElementById(id).value.trim();
+    document.getElementById(id).value = '';
+    return v;
+}
+
+function doInsert() {
+    const raw = getInput('insertInput');
+    if (!raw) { showMsg('请输入关键字', 'err'); return; }
+    const key = parseInt(raw);
+    if (isNaN(key)) { showMsg('请输入有效整数', 'err'); return; }
+    if (mainTree && AVL.search(mainTree, key).found) {
+        showMsg(`关键字 ${key} 已存在，跳过插入`, 'err');
+    } else {
+        highlightNodes.clear(); highlightEdges.clear();
+        mainTree = AVL.insert(mainTree, key);
+        showMsg(`✓ 插入 ${key}`, 'ok');
+    }
+    render();
+}
+
+function doDelete() {
+    const raw = getInput('deleteInput');
+    if (!raw) { showMsg('请输入关键字', 'err'); return; }
+    const key = parseInt(raw);
+    if (isNaN(key)) { showMsg('请输入有效整数', 'err'); return; }
+    if (!mainTree || !AVL.search(mainTree, key).found) {
+        showMsg(`未找到关键字 ${key}`, 'err');
+    } else {
+        highlightNodes.clear(); highlightEdges.clear();
+        mainTree = AVL.delete(mainTree, key);
+        showMsg(`✓ 删除 ${key}`, 'ok');
+    }
+    render();
+}
+
+function doSearch() {
+    const raw = getInput('searchInput');
+    if (!raw) { showMsg('请输入关键字', 'err'); return; }
+    const key = parseInt(raw);
+    if (isNaN(key)) { showMsg('请输入有效整数', 'err'); return; }
+    if (!mainTree) { showMsg('树为空', 'err'); return; }
+
+    const result = AVL.search(mainTree, key);
+    highlightNodes = new Set(result.path);
+    highlightEdges.clear();
+    for (let i = 0; i < result.path.length - 1; i++) {
+        highlightEdges.add(`${result.path[i]}->${result.path[i+1]}`);
+    }
+    render();
+
+    if (result.found)
+        showMsg(`✓ 找到 ${key}，路径: ${result.path.join(' → ')}`, 'ok');
+    else
+        showMsg(`✗ 未找到 ${key}，路径: ${result.path.join(' → ')}`, 'err');
+
+    setTimeout(() => { highlightNodes.clear(); highlightEdges.clear(); render(); }, 3000);
+}
+
+function doRandom() {
+    const raw = getInput('heightInput');
+    if (!raw) { showMsg('请输入高度', 'err'); return; }
+    const h = parseInt(raw);
+    if (isNaN(h) || h < 1) { showMsg('高度必须 ≥ 1', 'err'); return; }
+    highlightNodes.clear(); highlightEdges.clear();
+    mainTree = AVL.generateRandom(h);
+    splitL = splitR = null;
+    treeBackup = null;
+    document.getElementById('btnViewL').disabled = true;
+    document.getElementById('btnViewR').disabled = true;
+    document.getElementById('btnRestore').disabled = true;
+    showMsg(`✓ 生成高度 ${AVL.height(mainTree)} 的随机 AVL 树，共 ${AVL.countNodes(mainTree)} 个结点`, 'ok');
+    render();
+}
+
+function doMerge() {
+    const raw = getInput('mergeInput');
+    if (!raw) { showMsg('请输入第二棵树的关键字', 'err'); return; }
+    const parts = raw.split(/[\s,]+/).filter(s => s !== '');
+    if (parts.length === 0) { showMsg('请至少输入一个关键字', 'err'); return; }
+    let t2 = null;
+    for (const p of parts) {
+        const k = parseInt(p);
+        if (isNaN(k)) { showMsg(`"${p}" 不是有效整数，已跳过`, 'err'); continue; }
+        t2 = AVL.insert(t2, k);
+    }
+    if (!t2) return;
+    highlightNodes.clear(); highlightEdges.clear();
+    mainTree = AVL.merge(mainTree, t2);
+    showMsg(`✓ 合并完成，当前 ${AVL.countNodes(mainTree)} 个结点`, 'ok');
+    render();
+}
+
+function doSplit() {
+    const raw = getInput('splitInput');
+    if (!raw) { showMsg('请输入分裂值 x', 'err'); return; }
+    const x = parseInt(raw);
+    if (isNaN(x)) { showMsg('请输入有效整数', 'err'); return; }
+    if (!mainTree) { showMsg('树为空', 'err'); return; }
+
+    highlightNodes.clear(); highlightEdges.clear();
+    const result = AVL.split(mainTree, x);
+    splitL = result.L;
+    splitR = result.R;
+    document.getElementById('btnViewL').disabled = false;
+    document.getElementById('btnViewR').disabled = false;
+    showMsg(`✓ 分裂完成，L(≤${x}): ${AVL.countNodes(splitL)} 结点, R(>${x}): ${AVL.countNodes(splitR)} 结点`, 'ok');
+}
+
+function viewSplit(which) {
+    highlightNodes.clear(); highlightEdges.clear();
+    if (which === 'L' && splitL) {
+        if (mainTree !== splitL) treeBackup = mainTree;
+        mainTree = splitL;
+        document.getElementById('btnRestore').disabled = false;
+        showMsg(`正在查看 L 树 (≤x)，共 ${AVL.countNodes(splitL)} 个结点`, 'info');
+    } else if (which === 'R' && splitR) {
+        if (mainTree !== splitR) treeBackup = mainTree;
+        mainTree = splitR;
+        document.getElementById('btnRestore').disabled = false;
+        showMsg(`正在查看 R 树 (>x)，共 ${AVL.countNodes(splitR)} 个结点`, 'info');
+    }
+    render();
+}
+
+function restoreMain() {
+    if (treeBackup) {
+        highlightNodes.clear(); highlightEdges.clear();
+        mainTree = treeBackup;
+        treeBackup = null;
+        document.getElementById('btnRestore').disabled = true;
+        showMsg('已恢复主树', 'info');
+        render();
+    }
+}
+
+function doClear() {
+    mainTree = null;
+    splitL = splitR = null;
+    treeBackup = null;
+    highlightNodes.clear();
+    highlightEdges.clear();
+    document.getElementById('btnViewL').disabled = true;
+    document.getElementById('btnViewR').disabled = true;
+    document.getElementById('btnRestore').disabled = true;
+    showMsg('树已清空', 'info');
+    render();
+}
+
+// ==================== 键盘快捷键 ====================
+document.addEventListener('keydown', e => {
+    if (e.ctrlKey && e.key === 'i') { e.preventDefault(); document.getElementById('insertInput').focus(); }
+    if (e.ctrlKey && e.key === 'd') { e.preventDefault(); document.getElementById('deleteInput').focus(); }
+    if (e.ctrlKey && e.key === 'f') { e.preventDefault(); document.getElementById('searchInput').focus(); }
+});
+
+// ==================== 缩放与平移 ====================
+let zoomLevel = 1.0;
+let panX = 0, panY = 0;
+let isPanning = false;
+let panStartX = 0, panStartY = 0;
+
+const zoomContainer = document.getElementById('svg-zoom-container');
+const canvasWrap = document.getElementById('canvas-wrap');
+
+function applyTransform() {
+    zoomContainer.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomLevel})`;
+    document.getElementById('zoomLabel').textContent = Math.round(zoomLevel * 100) + '%';
+}
+
+function zoomIn() {
+    zoomLevel = Math.min(3.0, zoomLevel * 1.25);
+    applyTransform();
+}
+
+function zoomOut() {
+    zoomLevel = Math.max(0.25, zoomLevel / 1.25);
+    applyTransform();
+}
+
+function zoomReset() {
+    zoomLevel = 1.0;
+    panX = panY = 0;
+    applyTransform();
+}
+
+// 鼠标滚轮缩放（以鼠标位置为中心）
+canvasWrap.addEventListener('wheel', e => {
+    e.preventDefault();
+    const rect = canvasWrap.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    const oldZoom = zoomLevel;
+    if (e.deltaY < 0) {
+        zoomLevel = Math.min(3.0, zoomLevel * 1.15);
+    } else {
+        zoomLevel = Math.max(0.25, zoomLevel / 1.15);
+    }
+    // 以鼠标位置为中心缩放
+    const scale = zoomLevel / oldZoom;
+    panX = mx - scale * (mx - panX);
+    panY = my - scale * (my - panY);
+    applyTransform();
+}, { passive: false });
+
+// 鼠标拖拽平移
+canvasWrap.addEventListener('mousedown', e => {
+    if (e.target.tagName === 'circle' || e.target.tagName === 'text') return;
+    isPanning = true;
+    panStartX = e.clientX - panX;
+    panStartY = e.clientY - panY;
+    canvasWrap.style.cursor = 'grabbing';
+});
+
+window.addEventListener('mousemove', e => {
+    if (!isPanning) return;
+    panX = e.clientX - panStartX;
+    panY = e.clientY - panStartY;
+    applyTransform();
+});
+
+window.addEventListener('mouseup', () => {
+    isPanning = false;
+    canvasWrap.style.cursor = '';
+});
+
+// 触摸双指缩放
+let lastPinchDist = 0;
+canvasWrap.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) {
+        lastPinchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+        );
+    }
+}, { passive: false });
+
+canvasWrap.addEventListener('touchmove', e => {
+    if (e.touches.length === 2) {
+        e.preventDefault();
+        const dist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+        );
+        if (lastPinchDist > 0) {
+            const scale = dist / lastPinchDist;
+            zoomLevel = Math.min(3.0, Math.max(0.25, zoomLevel * scale));
+            applyTransform();
+        }
+        lastPinchDist = dist;
+    }
+}, { passive: false });
+
+// ==================== 初始渲染 ====================
+render();
+</script>
+</body>
+</html>
